@@ -512,13 +512,33 @@ function collate(){
   const byShift = SHIFTS.map(() => []);
   for (const [name, r] of people) r.ids.forEach(id => byShift[id].push(name));
 
-  /* clash summary */
-  const clashes = SHIFTS.filter(sh => byShift[sh.id].length > 3);
-  let cs = '<div class="panel"><h2>Clashes — more than 3 off</h2>';
-  if (clashes.length) {
-    cs += "<ul class='clashlist'>" + clashes.map(sh =>
-      "<li><b>" + fmt(sh.date) + " (" + sh.type + ")</b> — " +
-      byShift[sh.id].length + " requested: " + byShift[sh.id].map(esc).join(", ") + "</li>").join("") + "</ul>";
+  /* clash summary — grouped by set */
+  const setRange = st => fmtShort(st.start) + " – " + fmtShort(new Date(st.start.getTime() + (st.shifts.length - 1) * DAY));
+  let items = [], nClashSets = 0;
+  for (const st of SETS) {
+    const bad = st.shifts.filter(id => byShift[id].length > 3);
+    if (!bad.length) continue;
+    nClashSets++;
+    // group the clashing shifts in this set by identical requester list
+    const groups = new Map();
+    for (const id of bad) {
+      const key = byShift[id].slice().sort().join("|");
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(id);
+    }
+    for (const ids of groups.values()) {
+      const who = byShift[ids[0]];
+      const whole = ids.length === st.shifts.length;
+      const label = whole
+        ? "Set " + st.n + " <span class='note'>(" + setRange(st) + ")</span>"
+        : "Set " + st.n + " <span class='note'>(" + setRange(st) + ")</span> — part only: " +
+          ids.map(id => fmt(SHIFTS[id].date) + " " + SHIFTS[id].type.toLowerCase()).join(", ");
+      items.push("<li><b>" + label + "</b> — " + who.length + " requested: " + who.map(esc).join(", ") + "</li>");
+    }
+  }
+  let cs = '<div class="panel"><h2>Clashes — more than 3 off' + (nClashSets ? " (" + nClashSets + (nClashSets === 1 ? " set)" : " sets)") : "") + "</h2>";
+  if (items.length) {
+    cs += "<ul class='clashlist'>" + items.join("") + "</ul>";
   } else {
     cs += '<p class="note">None. Every shift has 3 or fewer requests.</p>';
   }
