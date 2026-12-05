@@ -128,8 +128,15 @@
   }
   .set .id b{font-size:.8rem;color:var(--navy);letter-spacing:.06em;}
   .set .id span{font-size:.72rem;color:var(--muted);}
-  .set .chips{display:flex;gap:6px;flex-wrap:wrap;flex:1;}
+  .set .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;flex:1;min-width:0;}
+  @media (max-width:560px){
+    .set .chips{order:3;flex-basis:100%;}
+    .set .setbtn{margin-left:auto;}
+    .chip{padding:6px 5px;}
+  }
+  .set .chips .chip{min-width:0;width:100%;}
   .chip{
+    cursor:pointer;color:inherit;
     font:inherit;
     border:1px solid #b9bcc4;border-radius:3px;background:#fdfdfb;
     padding:6px 8px;min-width:86px;text-align:left;
@@ -223,8 +230,8 @@
           </div>
         </div>
         <p class="note" style="margin-top:10px">
-          This round is <b>full sets only — pick 8</b>. Tap a set to select it, tap again to clear it.
-          Your remaining days are plotted later, once any clashes are resolved on the watch.
+          Tap a shift to select it, or use <b>Select set</b> to take all four shifts of a set.
+          Tap again to clear.
         </p>
       </div>
 
@@ -234,7 +241,7 @@
       <div class="panel">
         <h2>Send your request</h2>
         <p class="note">This creates a short code. Copy it and send it to the person collating
-          (WhatsApp or email). Keep a copy — pasting it back in above restores your selections.</p>
+          (WhatsApp or email).</p>
         <div style="margin-top:8px">
           <button class="action" onclick="makeCode()">Create my code</button>
           <span class="copied" id="copyMsg"></span>
@@ -333,8 +340,12 @@ function setMode(m){
 function toggleSet(si){
   const s = SETS[si];
   const all = s.shifts.every(id => sel.has(id));
-  if (!all && fullSetCount() >= 8) return; // cap reached — deselect a set first
   s.shifts.forEach(id => all ? sel.delete(id) : sel.add(id));
+  render();
+}
+
+function toggleShift(id){
+  sel.has(id) ? sel.delete(id) : sel.add(id);
   render();
 }
 
@@ -349,9 +360,8 @@ function render(){
 
   const sm = document.getElementById("summary");
   sm.innerHTML =
-    stat(fullSets + " / 8", "Sets selected", fullSets === 8 ? "done" : "") +
-    stat(total, "Shifts (days used)", "");
-  const capped = fullSets >= 8;
+    stat(total, "Shifts selected", "") +
+    stat(fullSets, "Full sets", "");
 
   const board = document.getElementById("board");
   let html = "", curMonth = -1;
@@ -368,14 +378,14 @@ function render(){
       '<div class="chips">' +
       s.shifts.map(id => {
         const sh = SHIFTS[id];
-        return '<div class="chip' + (sel.has(id) ? " sel" : "") + '">' +
-          '<div class="d">' + fmt(sh.date) + bhBadge(sh.date, sh.type) + '</div><div class="t">' + sh.type + "</div></div>";
+        return '<button type="button" class="chip' + (sel.has(id) ? " sel" : "") + '" aria-pressed="' + sel.has(id) + '" onclick="toggleShift(' + id + ')">' +
+          '<div class="d">' + fmt(sh.date) + bhBadge(sh.date, sh.type) + '</div><div class="t">' + sh.type + "</div></button>";
       }).join("") +
       "</div>" +
       (s.partial
         ? '<div class="partial-note">Only the day shifts of this set fall in 2027/28 (its nights are 1–2 Apr 2028). It can\'t be one of your 8 full sets — these two days are plotted with your additional days later.</div>'
         : '<button type="button" class="setbtn' + (allSel ? " on" : "") + '"' +
-          (!allSel && capped ? " disabled" : "") + ' onclick="toggleSet(' + (s.n - 1) + ')">' +
+          ' onclick="toggleSet(' + (s.n - 1) + ')">' +
           (allSel ? "Clear set" : "Select set") + "</button>") +
       "</div>";
   }
@@ -503,7 +513,7 @@ function collate(){
     "<th>Name</th><th>Tag</th><th>Full sets</th><th>Shifts</th></tr>";
   for (const [name, r] of people) {
     const full = SETS.filter(s => !s.partial && s.shifts.every(id => r.ids.has(id))).length;
-    pt += "<tr" + (full > 8 ? ' class="overbook"' : "") + "><td>" + esc(name) + "</td><td>" + tag.get(name) +
+    pt += "<tr" + "" + "><td>" + esc(name) + "</td><td>" + tag.get(name) +
       '</td><td class="num">' + full + '</td><td class="num">' + r.ids.size + "</td></tr>";
   }
   pt += "</table></div>";
