@@ -200,11 +200,40 @@
   }
   .copied{color:var(--ok);font-weight:700;font-size:.8rem;}
 
+  /* ---------- one-page print board ---------- */
+  #printboard{display:none;}
+  @page{size:A4 portrait;margin:8mm;}
   @media print{
     body{background:#fff;padding:0;}
-    .frame{border-width:2px;box-shadow:none;}
-    nav.modes,.summary,.panel.inputs,button,.setbtn{display:none !important;}
+    .frame{display:none !important;}
+    #printboard{display:block;}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   }
+  .pb{font-family:"Helvetica Neue",Arial,sans-serif;color:#20242c;}
+  .pb .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.2pt solid var(--navy);padding-bottom:1.5mm;margin-bottom:2mm;}
+  .pb h1{font-size:11pt;color:var(--navy);margin:0;letter-spacing:.05em;white-space:nowrap;}
+  .pb .meta{font-size:7pt;color:var(--muted);}
+  .pb .key{display:flex;gap:3mm;font-size:6.5pt;color:var(--muted);align-items:center;flex-wrap:wrap;}
+  .pb .key i{display:inline-block;width:3.2mm;height:3.2mm;border:0.4pt solid #b9bcc4;vertical-align:-0.6mm;margin-right:0.8mm;}
+  .pb .cols{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm;}
+  .pb .mh{background:var(--navy);color:#fff;font-size:6.5pt;font-weight:700;letter-spacing:.12em;padding:0.8mm 1.5mm;margin:1.6mm 0 0.8mm;}
+  .pb .mh:first-child{margin-top:0;}
+  .pb .pr{display:grid;grid-template-columns:6mm repeat(4,1fr);gap:0.6mm;margin-bottom:0.6mm;}
+  .pb .psn{font-size:6pt;font-weight:800;color:var(--navy);display:flex;align-items:center;justify-content:center;line-height:1;text-align:center;}
+  .pb .pc{border:0.4pt solid #b9bcc4;height:12.6mm;padding:0.6mm 0.8mm;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;}
+  .pb .pc.pnt{border-top:1.4pt solid var(--navy-2);}
+  .pb .pc>div:first-child{white-space:nowrap;overflow:hidden;}
+  .pb .pc .pd{font-size:5.6pt;font-weight:700;white-space:nowrap;}
+  .pb .pc .pt{font-size:4.8pt;color:var(--muted);letter-spacing:.04em;}
+  .pb .pc .pst{white-space:nowrap;font-size:7.4pt;font-weight:800;line-height:1;}
+  .pb .pc .pw{font-size:4.8pt;color:#3a3f4b;white-space:nowrap;overflow:hidden;}
+  .pb .pf2{background:#cdebd6;} .pb .pf2 .pst{color:#1d5637;}
+  .pb .pf1{background:#eaf6ee;} .pb .pf1 .pst{color:#2e7d4f;}
+  .pb .pfull{background:#e6e6e3;} .pb .pfull .pst{color:#8a8f99;} .pb .pfull .pd{color:#6a7080;}
+  .pb .pover{background:var(--clash-bg);border-color:var(--clash);} .pb .pover .pst{color:var(--clash);}
+  .pb .bht{color:#fff;background:var(--clash);font-size:4.6pt;font-weight:800;padding:0 0.6mm;border-radius:0.4mm;margin-left:0.6mm;vertical-align:0.3mm;}
+  .pb .foot{margin-top:2.5mm;border-top:0.6pt solid #b9bcc4;padding-top:1.5mm;font-size:6.5pt;display:flex;flex-wrap:wrap;gap:1mm 4mm;}
+  .pb .foot b{color:var(--navy);}
 </style>
 </head>
 <body>
@@ -259,7 +288,7 @@
         <textarea id="codes" placeholder="AL2728W|J Bloggs|0-3,8-11,…&#10;AL2728W|A N Other|4-7,…"></textarea>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
           <button class="action" onclick="collate()">Load requests</button>
-          <button class="action quiet" onclick="window.print()">Print board</button>
+          <button class="action quiet" onclick="printBoard()">Print board</button>
         </div>
         <p class="note warn" id="collateErr"></p>
       </div>
@@ -270,6 +299,7 @@
   </main>
 
 </div>
+<div id="printboard"></div>
 
 <script>
 "use strict";
@@ -510,11 +540,9 @@ function collate(){
 
   /* people table */
   let pt = '<div class="panel"><h2>Requests loaded (' + people.size + ")</h2><table><tr>" +
-    "<th>Name</th><th>Tag</th><th>Full sets</th><th>Shifts</th></tr>";
+    "<th>Name</th><th>Shifts requested</th></tr>";
   for (const [name, r] of people) {
-    const full = SETS.filter(s => !s.partial && s.shifts.every(id => r.ids.has(id))).length;
-    pt += "<tr" + "" + "><td>" + esc(name) + "</td><td>" + tag.get(name) +
-      '</td><td class="num">' + full + '</td><td class="num">' + r.ids.size + "</td></tr>";
+    pt += "<tr><td>" + esc(name) + '</td><td class="num">' + r.ids.size + "</td></tr>";
   }
   pt += "</table></div>";
   document.getElementById("people").innerHTML = pt;
@@ -584,6 +612,61 @@ function collate(){
   }
   html += "</div>";
   document.getElementById("cboard").innerHTML = html;
+  buildPrintBoard(people, byShift);
+}
+
+/* ---------- one-page print board ---------- */
+function buildPrintBoard(people, byShift){
+  const names = [...people.keys()];
+  const tag = makeTags(names);
+  const now = new Date();
+  const freeWord = n => n + " free";
+  let h = '<div class="pb"><div class="top"><div><h1>WHITE WATCH · LEAVE SPACES 2027/28</h1>' +
+    '<div class="meta">Max ' + MAX_OFF + " off per shift · " + names.length + " requests loaded · printed " +
+    now.getDate() + " " + MON[now.getMonth()] + " " + now.getFullYear() + "</div></div>" +
+    '<div class="key"><span><i style="background:#cdebd6"></i>' + freeWord(MAX_OFF) + '</span>' +
+    (MAX_OFF > 1 ? '<span><i style="background:#eaf6ee"></i>' + freeWord(MAX_OFF - 1) + "</span>" : "") +
+    '<span><i style="background:#e6e6e3"></i>Full</span>' +
+    '<span><i style="background:var(--clash-bg);border-color:var(--clash)"></i>Over — clash</span>' +
+    '<span>D = day · N = night (dark top edge)</span></div></div>';
+  const groups = [[3,4,5,6],[7,8,9,10],[11,0,1,2]];
+  h += '<div class="cols">';
+  for (const months of groups) {
+    h += "<div>";
+    for (const m of months) {
+      const list = SETS.filter(st => st.start.getUTCMonth() === m);
+      if (!list.length) continue;
+      h += '<div class="mh">' + MONTH_FULL[m].toUpperCase() + " " + list[0].start.getUTCFullYear() + "</div>";
+      for (const st of list) {
+        h += '<div class="pr"><div class="psn">SET<br>' + st.n + "</div>";
+        for (const id of st.shifts) {
+          const sh = SHIFTS[id], who = byShift[id], free = MAX_OFF - who.length;
+          const cls = free < 0 ? "pover" : free === 0 ? "pfull" : free === MAX_OFF ? "pf2" : "pf1";
+          const label = free < 0 ? "OVER +" + (-free) : free === 0 ? "FULL" : freeWord(free);
+          const bh = bhBadge(sh.date, sh.type) ? '<span class="bht">BH</span>' : "";
+          h += '<div class="pc ' + cls + (sh.type === "Night" ? " pnt" : "") + '">' +
+            '<div><span class="pd">' + DOW[sh.date.getUTCDay()] + " " + sh.date.getUTCDate() + "</span>" + bh +
+            ' <span class="pt">' + (sh.type === "Day" ? "D" : "N") + "</span></div>" +
+            '<div class="pst">' + label + "</div>" +
+            '<div class="pw">' + (who.length ? who.map(n => tag.get(n)).join(" ") : "&nbsp;") + "</div></div>";
+        }
+        h += "</div>";
+      }
+    }
+    h += "</div>";
+  }
+  h += "</div>";
+  h += '<div class="foot"><span><b>Shifts requested:</b></span>' +
+    names.map(n => "<span>" + esc(n) + " (" + tag.get(n) + ") <b>" + people.get(n).ids.size + "</b></span>").join("") +
+    '<span style="color:var(--muted)">Initials in a shift show who is already off.</span></div></div>';
+  document.getElementById("printboard").innerHTML = h;
+}
+function printBoard(){
+  if (!document.getElementById("printboard").innerHTML) {
+    document.getElementById("collateErr").textContent = "Load requests first, then print.";
+    return;
+  }
+  window.print();
 }
 
 function esc(s){ return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
