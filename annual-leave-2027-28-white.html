@@ -753,12 +753,15 @@ async function buildWorkbook(people){
   }
 
   /* ----- one sheet per person: Set, Date, Shift, Leave ----- */
+  const FREE_LETTER = ms.getColumn(4 + names.length + 1).letter;   // Free column on Master
   names.forEach((n, i) => {
     const ws = ps[i], ids = people.get(n).ids;
     ws.getCell("A1").value = n + " — Annual Leave 2027/28";
     ws.getCell("A1").font = font({ bold:true, size:13, color:{ argb:C.navy } });
-    ws.getCell("A2").value = "Type X against each shift you want off. Delete the X to remove it. Red = public holiday.";
+    ws.getCell("A2").value = "Type X against each shift you want off. Delete the X to remove it. Red date = public holiday.";
     ws.getCell("A2").font = font({ size:8, color:{ argb:C.muted } });
+    ws.getCell("A4").value = "Leave column: green = space · grey = full · red row = over the limit (" + MAX_OFF + " off)";
+    ws.getCell("A4").font = font({ size:8, bold:true, color:{ argb:C.muted } });
     ws.getCell("A3").value = "Shifts requested";
     ws.getCell("A3").font = font({ bold:true });
     const tc = ws.getCell("D3");
@@ -772,12 +775,20 @@ async function buildWorkbook(people){
       lc.value = ids.has(sh.id) ? "X" : null;
       lc.font = font({ bold:true, size:10 }); lc.alignment = { horizontal:"center" };
       lc.protection = { locked:false };
+      const hc = ws.getCell(r, 5);     // hidden helper: free spaces on this shift, from Master
+      hc.value = { formula:"Master!$" + FREE_LETTER + "$" + r, result: MAX_OFF - off[sh.id] };
     }
     [6, 17, 8, 11].forEach((w, j) => ws.getColumn(j + 1).width = w);
+    ws.getColumn(5).hidden = true;
     ws.dataValidations.add("D" + FIRST + ":D" + LAST, { type:"list", allowBlank:true, formulae:['"X"'],
       showErrorMessage:true, errorTitle:"Use X", error:"Type X to request this shift, or clear the cell." });
+    ws.addConditionalFormatting({ ref:"A" + FIRST + ":D" + LAST, rules:[
+      { type:"expression", priority:1, stopIfTrue:true, formulae:["$E" + FIRST + "<0"],
+        style:{ fill:cfFill(C.red), font:{ color:{ argb:C.white }, bold:true } } } ] });
     ws.addConditionalFormatting({ ref:"D" + FIRST + ":D" + LAST, rules:[
-      { type:"expression", priority:1, formulae:['D' + FIRST + '="X"'], style:{ fill:cfFill(C.tally) } } ] });
+      { type:"expression", priority:2, stopIfTrue:true, formulae:['D' + FIRST + '="X"'], style:{ fill:cfFill(C.tally) } },
+      { type:"expression", priority:3, formulae:["$E" + FIRST + "=0"], style:{ fill:cfFill(C.full) } },
+      { type:"expression", priority:4, formulae:["$E" + FIRST + ">0"], style:{ fill:cfFill(C.free) } } ] });
     ws.pageSetup = { paperSize:9, orientation:"portrait", fitToPage:true, fitToWidth:1, fitToHeight:0,
       printTitlesRow:"5:5", margins:{ left:0.5, right:0.5, top:0.5, bottom:0.5, header:0.2, footer:0.2 } };
   });
